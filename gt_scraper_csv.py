@@ -12,6 +12,13 @@ import urllib
 from datetime import datetime, timedelta
 import requests
 
+SESSION = None
+def get_session():
+    global SESSION
+    if SESSION is None:
+        SESSION = requests.Session()
+    return SESSION
+
 def get_buckets(start_date, end_date):
     start_date_dt = datetime.strptime(start_date, '%Y-%m-%d')
     end_date_dt = datetime.strptime(end_date, '%Y-%m-%d')
@@ -29,14 +36,31 @@ def get_buckets(start_date, end_date):
 def get_data(bucket_start_date,bucket_end_date, keyword):
     bucket_start_date_printed = datetime.strftime(bucket_start_date, '%Y-%m-%d')
     bucket_end_date_printed = datetime.strftime(bucket_end_date, '%Y-%m-%d')
-    time_formatted = bucket_start_date_printed + '+' + bucket_end_date_printed
+    time_formatted = bucket_start_date_printed + ' ' + bucket_end_date_printed
 
-    req = {"comparisonItem":[{"keyword":keyword, "geo":geo, "time": time_formatted}], "category":category,"property":""}
+    req = {"comparisonItem":[{"keyword":keyword, "geo":geo, "time": time_formatted}], "category":category, "property":""}
     hl = "en-GB"
     tz = "-120"
 
-    explore_URL = 'https://trends.google.com/trends/api/explore?hl={0}&tz={1}&req={2}'.format(hl,tz,json.dumps(req).replace(' ','').replace('+',' '))
-    return requests.get(explore_URL).text
+    explore_URL = 'https://trends.google.com/trends/api/explore'
+    params = {'hl': hl, 'tz': tz, 'req': json.dumps(req, separators=(',', ':'))}
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36',
+        'Accept': 'application/json, text/plain, */*',
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Referer': 'https://trends.google.com/trends/explore',
+    }
+
+    # Use a session
+    session = get_session()
+    session.headers.update(headers)
+
+    resp = session.get(explore_URL, params=params)
+    print(f"Response Status: {resp.status_code}")
+    if resp.status_code != 200:
+        print("Response Content:", resp.text[:500]) # Print first 500 chars
+
+    return resp.text
 
 def get_token(response_text):
     try:
@@ -55,7 +79,7 @@ def get_csv(response_text):
     token = get_token(response_text)
 
     csv = requests.get('https://www.google.com/trends/api/widgetdata/multiline/csv?req={0}&token={1}&tz=-120'.format(request,token))
-    return csv.text.encode('utf8')
+    return csv.text
 
 def get_daily_frames(start_date, end_date, keyword, outputfile):
 
@@ -72,7 +96,7 @@ def get_daily_frames(start_date, end_date, keyword, outputfile):
 def get_weekly_frame(start_date, end_date, keyword, outputfile):
 
     if datetime.strptime(start_date, '%Y-%m-%d') > datetime.strptime(end_date, '%Y-%m-%d') - timedelta(days=180):
-        print 'No need to stitch; your time interval is short enough. '
+        print('No need to stitch; your time interval is short enough. ')
         return None
     else:
         resp_text = get_data(datetime.strptime(start_date, '%Y-%m-%d'), datetime.strptime(end_date, '%Y-%m-%d'), keyword)
@@ -85,12 +109,12 @@ if __name__ == '__main__':
     end_date = sys.argv[2]
     outputfile = sys.argv[3]
     geo = ''
-    category = 22
+    category = 0
     keywords = '+'.join(sys.argv[4:])
-    print ('[g00gle tr3nd scrap3r]')
-    print '|-> save file: ', outputfile
-    print '|-> keywords : ', ' '.join(sys.argv[4:])
-    print '|-> timerange: ', start_date, end_date
+    print('[g00gle tr3nd scrap3r]')
+    print('|-> save file: ', outputfile)
+    print('|-> keywords : ', ' '.join(sys.argv[4:]))
+    print('|-> timerange: ', start_date, end_date)
 
     daily_frames = get_daily_frames(start_date, end_date, keywords, outputfile)
     # weekly_frame = get_weekly_frame(start_date, end_date, keywords, outputfile)
